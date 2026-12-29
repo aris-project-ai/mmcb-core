@@ -158,3 +158,16 @@
   不影响本地开发、检查与打包；不依赖 GitHub Packages / Pages / 自动合并。
 - 版本不绑 git tag（不用 hatch-vcs），分发走本地 wheel/sdist 或 Git URL，不设 PyPI 自动发布。
 - `main` 单分支，不引入 develop / release 双分支。
+## 22. 同类调研后的松紧调整
+
+- 调研样本：[blinker](https://github.com/pallets-eco/blinker)（字符串信号、随时 connect、同步发送）、
+  [bubus](https://github.com/browser-use/bubus)（Pydantic 事件模型、随时 on、异步队列）、
+  [AstrBot EventBus](https://opendeep.wiki/AstrBotDevs/AstrBot/3-architecture/3.2-event-bus)（全局队列 + dispatch 循环）、
+  [structlog](https://github.com/hynek/structlog/blob/main/pyproject.toml)（全局 configure + 对内 strict、对外渐进）。
+- 规律：同类普遍「松注册、弱诊断」；成熟库「对外严格、对内渐进」；守门与审计是应用规模产物。
+- **放宽（Lyra 规模带来的紧）**：绑定入口由应用定义、推荐组装根但不限唯一入口；
+  `set_assembled` 可选、未注入时 `ServiceMissing` 只报未绑定；宿主业务代码不强制全仓零错误 / 全局禁 `Any`；
+  一致性测试套件可选运行、不强加宿主 CI；不限制宿主事件数量。
+- **不放宽（MMCB 的立身之本）**：`@service` / `@event` 声明即契约、路径自动派生与唯一；
+  `Service[**P, R]` 的 `ParamSpec` 签名校验与契约声明 / 内核禁裸 `Any`；未绑定显式 `ServiceMissing`；
+  同步分发、订阅去重、异常逐个隔离、`reset()` 清空；审计只存元数据、sink 失败不影响业务。
