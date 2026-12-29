@@ -99,3 +99,17 @@ MMCB Core 是 Aris Project AI 组织面向 Python 软件的**进程内、类型�
   与 `AuditSink.record(entry)`；默认 `MemoryAuditSink` 随包提供。
 - **契约树加载器**：可选 `load_contracts(package)`，由应用显式调用，内核不自动扫描。
 - **版本**：从 `0.1.0` 起按 SemVer；Python 版本跟进策略见 §1。
+
+## 11. 异常、并发与工程基线
+
+- 异常统一继承 `BusError`，带稳定点分 `code`：`ServiceMissing`（`bus.service.missing`）、
+  `ContractPathError`（`bus.contract.path`）、`DuplicateContract`（`bus.contract.duplicate`）、
+  `BindingConflict`（`bus.bind.conflict`）、`OverrideError`（`bus.override.invalid`）。
+  订阅者异常逐个隔离，交宿主日志 hook，不影响发布方与其他订阅者。
+- 全局 `threading.RLock()` 只保护绑定 / 订阅 / 装配集的短临界区；`emit()` 复制订阅者列表后在锁外同步分发；
+  分发期间不得 `reset()`。
+- 代码标识符英文、注释与 docstring 中文，且不出现 MMCB / Core 字样。
+- 检查基线宽松：mypy 只查内核包、不开 strict；ruff 基础规则 + 格式化，行宽 100；Python ≥3.14。
+- SemVer：`0.x` 允许破坏性变更无弃用期；`1.0` 冻结路径派生、`Service` / `Event` 公开签名、
+  `ServiceMissing` 状态、`AuditEntry` 字段与 `reset()` 语义，此后只增不删。
+- 一致性测试以参数化测试文件 + 最小示例交付，Python 3.14 起，不设内核覆盖率硬门槛。
