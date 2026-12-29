@@ -87,3 +87,15 @@ MMCB Core 是 Aris Project AI 组织面向 Python 软件的**进程内、类型�
   旧字符串总线 API 在源码中零引用。
 - 不留兼容层或新旧 API 双轨；旧字符串 API（`provide(name, fn)` / `call(name)` / `has_service(name)` /
   `emit(name)` / `subscribe(name)`）不得存在。
+
+## 10. Core 接口形态
+
+- **单一全局内核**：`@service` / `@event` / `bind` / `bound` / `override` / `emit` / `subscribe` /
+  `reset` / `set_assembled` / `assembled` / `services` 为模块级入口；不提供多实例 `Bus`。
+- **可选配置**：`configure(contracts_root, audit_sink=None)` 设定契约根包与审计 sink；
+  不传 sink 时使用内置内存环形缓冲，不强制注入任何组件。
+- **运行期依赖**：仅 Python 标准库。包名 `mmcb_core`。
+- **审计接口**：`AuditEntry`（`kind` / `path` / `duration` / `ok` / `subscribers` / `ts`，不含参数正文）
+  与 `AuditSink.record(entry)`；默认 `MemoryAuditSink` 随包提供。
+- **契约树加载器**：可选 `load_contracts(package)`，由应用显式调用，内核不自动扫描。
+- **版本**：从 `0.1.0` 起按 SemVer；Python 版本跟进策略见 §1。
