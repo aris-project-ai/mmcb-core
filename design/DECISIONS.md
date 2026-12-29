@@ -150,3 +150,11 @@
 
 - `AGENTS.md` 是给 AI 的规则，与面向人的贡献者文档不算重复；现阶段不加 `CONTRIBUTING.md`，
   等有外部 / 第二位贡献者时再补。
+## 21. 运维定案（本地优先）
+
+- `scripts/check.sh` 为本地权威入口，写成 POSIX sh，不绑定特定 shell 或任何代码托管平台；
+  pyproject 配 dev 依赖组与版本 `cache-keys`，`uv.lock` 入库。
+- `.github/workflows/check.yml` 仅作为可选镜像调用 `sh scripts/check.sh`；删除整个 `.github/`
+  不影响本地开发、检查与打包；不依赖 GitHub Packages / Pages / 自动合并。
+- 版本不绑 git tag（不用 hatch-vcs），分发走本地 wheel/sdist 或 Git URL，不设 PyPI 自动发布。
+- `main` 单分支，不引入 develop / release 双分支。

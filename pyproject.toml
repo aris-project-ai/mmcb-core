@@ -17,6 +17,17 @@ path = "src/mmcb_core/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/mmcb_core"]
 
+[dependency-groups]
+dev = [
+    "mypy>=2.4.0",
+    "pytest>=8",
+    "ruff>=0.17.2",
+]
+
+[tool.uv]
+cache-keys = [{ file = "src/mmcb_core/__init__.py" }]
+default-groups = ["dev"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py314"

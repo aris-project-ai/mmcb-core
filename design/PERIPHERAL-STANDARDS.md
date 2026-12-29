@@ -23,7 +23,7 @@
 - Lyra 是首个实战参考实现：内核快照来源、哪些改动属于 Core、哪些留在 Lyra、回灌节奏与记录方式。
 - 倾向：不自动同步、不共享运行期包依赖；单向按需移植并在 `design/` 记一笔，互不阻塞主线。
 
-## 4. 仓库运维与本地优先（调研结论，待拍板）
+## 4. 仓库运维与本地优先（已定，见 DECISIONS.md §21）
 
 - 调研参照：优秀 Python 项目普遍把本地检查做成单一入口（`just` / `make` / `nox`），CI 只调用同一入口；
   [structlog](https://github.com/hynek/structlog/blob/main/pyproject.toml) 用 hatchling + hatch-vcs 定版本；
