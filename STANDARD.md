@@ -68,8 +68,9 @@ MMCB Core 是 Aris Project AI 组织面向 Python 软件的**进程内、类型�
 
 - 事件也是类型化契约：以 `@event` 声明函数签名，成为 `Event[**P]` 对象；路径同样自动派生。
 - 发布：`service.<路径>.emit(...)`；订阅：`service.<路径>.subscribe(handler)`，handler 签名受类型检查。
-- 事件在发布方线程**同步**分发；订阅者异常逐个隔离并记录 warning，不影响其他订阅者与发布方。
-  慢任务由订阅者自行移出热路径，总线不提供异步队列 / 重试 / 死信。
+- 事件在发布方线程**同步**分发；订阅者异常逐个隔离并经可选 `log_sink` 记录（默认 `warnings.warn`），
+  不影响其他订阅者与发布方。handler 返回值忽略，按订阅顺序调用，不提供优先级、返回值收集、
+  异步队列 / 重试 / 死信。慢任务由订阅者自行移出热路径。
 - 同一个 handler 对同一事件只订阅一次；`reset()` 清空全部订阅。无订阅者的事件是合法空操作，但审计仍记录发布。
 
 ## 8. 审计
@@ -97,7 +98,8 @@ MMCB Core 是 Aris Project AI 组织面向 Python 软件的**进程内、类型�
 - **运行期依赖**：仅 Python 标准库。包名 `mmcb_core`。
 - **审计接口**：`AuditEntry`（`kind` / `path` / `duration` / `ok` / `subscribers` / `ts`，不含参数正文）
   与 `AuditSink.record(entry)`；默认 `MemoryAuditSink` 随包提供。
-- **契约树加载器**：可选 `load_contracts(package)`，由应用显式调用，内核不自动扫描。
+- **契约树加载器**：可选 `load_contracts(package)`，由应用显式调用，内核不自动扫描；
+  契约根包须为带 `__path__` 的常规包，导入失败必须汇总抛出，不得静默忽略。
 - **版本**：从 `0.1.0` 起按 SemVer；Python 版本跟进策略见 §1。
 
 ## 11. 异常、并发与工程基线
@@ -113,3 +115,10 @@ MMCB Core 是 Aris Project AI 组织面向 Python 软件的**进程内、类型�
 - SemVer：`0.x` 允许破坏性变更无弃用期；`1.0` 冻结路径派生、`Service` / `Event` 公开签名、
   `ServiceMissing` 状态、`AuditEntry` 字段与 `reset()` 语义，此后只增不删。
 - 一致性测试以参数化测试文件 + 最小示例交付，Python 3.14 起，不设内核覆盖率硬门槛。
+## 12. 工程接口细则
+
+- 配置入口：`configure(contracts_root, audit_sink=None, log_sink=None)`；
+  `log_sink` 为 `Callable[[str, BaseException], None]`，默认 `warnings.warn`。
+  `audit_sink` / `log_sink` 抛出的异常一律被内核捕获忽略，绝不影响业务调用。
+- `override` 仅测试使用，不加运行期开关，靠约定与守门测试约束；进入与退出都必须恢复原绑定。
+- 不规定应用侧契约目录名，只要求带 `__path__` 的常规包；`load_contracts()` 的导入失败必须汇总抛出。

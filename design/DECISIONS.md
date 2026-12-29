@@ -79,3 +79,35 @@
 
 - 仓库根只留标准正文，`design/` 放内部设计与讨论；结论回写标准。
 - 标准不写服务表 / 配置表 / 文件名清单 / 行号；同一事实只在一处写完整。
+## 12. 契约根包布局与加载器错误处理
+
+- 调研依据：Python pkgutil.walk_packages 官方文档指出该函数必须导入所有包以读取 __path__，
+  且未提供 onerror 时会静默忽略 ImportError。
+- Core 不规定应用侧契约目录名（可为 service/ / contracts/ 等），只要求常规包（带 __init__.py 与 __path__）
+  及子模块树；文档提供最小示例，不强制布局。
+- load_contracts(package) 跳过 _ 前缀与 types，必须传 onerror 并把导入失败汇总抛出，
+  不允许静默吞掉坏契约（否则服务会凭空缺席）。
+
+## 13. 宿主日志 hook 与 sink 失败策略
+
+- configure(contracts_root, audit_sink=None, log_sink=None)：log_sink 为可选
+  Callable[[str, BaseException], None]，用于接收订阅者异常隔离等 warning。
+- 默认不传时用标准库 warnings.warn（零配置、无第三方依赖）；宿主可接入自己的 logging。
+- audit_sink 与 log_sink 抛出的任何异常一律被内核捕获忽略，绝不影响业务调用与事件分发。
+
+## 14. 事件返回值与调用顺序
+
+- 事件 handler 签名为 Callable[P, None]，返回值忽略，按订阅顺序同步调用；
+  不提供优先级、返回值收集或异步队列（区别于 blinker 的 Signal.send()）。
+- 理由：事件只做通知；需要请求 / 响应时应走 Service，避免把事件当 RPC 用。
+
+## 15. override 的运行期边界
+
+- 不加运行期开关或权限模式，仅靠「仅测试使用」约定 + 上下文管理器语义（进入替换、退出恢复原绑定或未绑定态）。
+- 生产源码零 override 由各应用自己的守门测试检查；加开关会滑向 DI 容器，违背定位。
+
+## 16. 一致性测试套件的接入方式
+
+- 交付可复制的参数化 pytest 测试文件 + 最小示例；宿主在文件中设一行 CONTRACTS_ROOT 即可运行。
+- 不引入 pytest plugin、环境变量隐式状态或运行期包依赖。
+- 「旧字符串 API 零引用」AST 扫描范围：宿主全部 Python 源码（测试目录可排除）。
