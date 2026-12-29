@@ -1,6 +1,6 @@
 # MMCB Core 标准
 
-> 状态：契约（Core 特有问题见 `design/OPEN-QUESTIONS.md`）
+> 状态：契约（内部决策见 `design/DECISIONS.md`）
 > 许可证：MIT · 最低 Python：3.14
 
 MMCB Core 是 Aris Project AI 组织面向 Python 软件的**进程内、类型化、契约先行的跨模块通讯内核**。
@@ -82,7 +82,8 @@ MMCB Core 是 Aris Project AI 组织面向 Python 软件的**进程内、类型�
 
 ## 9. 验证与守门
 
-- 契约声明、实现绑定与调用点都进入全仓静态类型检查；`Service` 的 `ParamSpec` 保证绑定实现签名与声明一致。
+- 内核与契约声明经静态类型检查验证；`Service` 的 `ParamSpec` 保证绑定实现签名与声明一致，
+  检查严格度按 §11 宽松基线。
 - 守门测试至少覆盖：路径唯一与自动派生、未绑定缺失分类、重复绑定 / 幂等、`override` 恢复、`reset` 隔离、
   事件去重与异常隔离、审计成功失败、模块关闭 / 装配缺项、契约模块不运行期 import 业务模块、
   旧字符串总线 API 在源码中零引用。
@@ -93,8 +94,8 @@ MMCB Core 是 Aris Project AI 组织面向 Python 软件的**进程内、类型�
 
 - **单一全局内核**：`@service` / `@event` / `bind` / `bound` / `override` / `emit` / `subscribe` /
   `reset` / `set_assembled` / `assembled` / `services` 为模块级入口；不提供多实例 `Bus`。
-- **可选配置**：`configure(contracts_root, audit_sink=None)` 设定契约根包与审计 sink；
-  不传 sink 时使用内置内存环形缓冲，不强制注入任何组件。
+- **可选配置**：`configure(contracts_root, audit_sink=None, log_sink=None)` 设定契约根包、审计 sink 与日志 hook；
+  不传审计 sink 时使用内置内存环形缓冲，不强制注入任何组件。
 - **运行期依赖**：仅 Python 标准库。包名 `mmcb_core`。
 - **审计接口**：`AuditEntry`（`kind` / `path` / `duration` / `ok` / `subscribers` / `ts`，不含参数正文）
   与 `AuditSink.record(entry)`；默认 `MemoryAuditSink` 随包提供。
@@ -107,7 +108,7 @@ MMCB Core 是 Aris Project AI 组织面向 Python 软件的**进程内、类型�
 - 异常统一继承 `BusError`，带稳定点分 `code`：`ServiceMissing`（`bus.service.missing`）、
   `ContractPathError`（`bus.contract.path`）、`DuplicateContract`（`bus.contract.duplicate`）、
   `BindingConflict`（`bus.bind.conflict`）、`OverrideError`（`bus.override.invalid`）。
-  订阅者异常逐个隔离，交宿主日志 hook，不影响发布方与其他订阅者。
+  订阅者异常逐个隔离，经可选 `log_sink` 记录（默认 `warnings.warn`），不影响发布方与其他订阅者。
 - 全局 `threading.RLock()` 只保护绑定 / 订阅 / 装配集的短临界区；`emit()` 复制订阅者列表后在锁外同步分发；
   分发期间不得 `reset()`。
 - 代码标识符英文、注释与 docstring 中文，且不出现 MMCB / Core 字样。
@@ -115,6 +116,7 @@ MMCB Core 是 Aris Project AI 组织面向 Python 软件的**进程内、类型�
 - SemVer：`0.x` 允许破坏性变更无弃用期；`1.0` 冻结路径派生、`Service` / `Event` 公开签名、
   `ServiceMissing` 状态、`AuditEntry` 字段与 `reset()` 语义，此后只增不删。
 - 一致性测试以参数化测试文件 + 最小示例交付，Python 3.14 起，不设内核覆盖率硬门槛。
+
 ## 12. 工程接口细则
 
 - 配置入口：`configure(contracts_root, audit_sink=None, log_sink=None)`；
@@ -122,3 +124,41 @@ MMCB Core 是 Aris Project AI 组织面向 Python 软件的**进程内、类型�
   `audit_sink` / `log_sink` 抛出的异常一律被内核捕获忽略，绝不影响业务调用。
 - `override` 仅测试使用，不加运行期开关，靠约定与守门测试约束；进入与退出都必须恢复原绑定。
 - 不规定应用侧契约目录名，只要求带 `__path__` 的常规包；`load_contracts()` 的导入失败必须汇总抛出。
+
+## 13. 核心 API 契约
+
+以下为公开入口的形态约定（签名即契约，实现不属本文）：
+
+```python
+@service  # fn: Callable[P, R] -> Service[P, R]
+@event    # fn: Callable[P, None] -> Event[P]
+
+service.<path>(*args, **kwargs) -> R          # 调用已绑定实现
+service.<path>.bind(impl: Callable[P, R])     # 绑定实现
+service.<path>.bound -> bool                  # 是否已绑定
+service.<path>.override(impl)                 # 仅测试：上下文管理器，退出恢复
+service.<path>.emit(*args, **kwargs)          # 事件发布（同步）
+service.<path>.subscribe(handler)             # 事件订阅（去重）
+
+configure(contracts_root, audit_sink=None, log_sink=None)
+reset()                    # 清空绑定 / 订阅 / 装配集
+set_assembled(modules)     # 注入本次装配的模块集合
+assembled()                # 读取装配集
+services()                 # 诊断清单：path / owner / bound
+load_contracts(package)    # 可选：扫描并导入契约模块
+```
+
+- `AuditEntry`：`kind` / `path` / `duration` / `ok` / `subscribers` / `ts`；
+  `AuditSink.record(entry)`；默认 `MemoryAuditSink` 提供 `recent()` / `summary()`。
+- `log_sink`：`Callable[[str, BaseException], None]`；默认 `warnings.warn`。
+- `BusError` 及子类见 §11；事件 handler 返回 `None`，返回值忽略。
+
+## 14. 最小接入次序
+
+1. 应用在自己的契约包下声明 `@service` / `@event`（只定义签名与类型，无副作用）。
+2. 应用启动时调 `configure(contracts_root=...)`，可选注入 `audit_sink` / `log_sink`。
+3. `reset()` 后 `set_assembled(...)`，由组装根显式对需要的契约调用 `.bind(impl)`；
+   构造器、import、路由与命令不自行绑定。
+4. 跨模块调用直接 `service.<路径>(...)`；可选能力显式判 `.bound`；
+   装配集变化时重新 `reset()` 并重复第 3 步，不累积订阅。
+5. 测试用 `reset()` + `override()` 隔离，不直接改内部字典。

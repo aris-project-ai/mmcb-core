@@ -1,6 +1,6 @@
 # MMCB Core
 
-> 状态：契约（Core 特有问题见 `design/OPEN-QUESTIONS.md`） · MIT · Python ≥ 3.14
+> 状态：契约（内部决策见 `design/DECISIONS.md`） · MIT · Python ≥ 3.14
 
 Aris Project AI 组织面向未来 Python 软件的**进程内、类型化、契约先行的跨模块通讯内核**。
 
