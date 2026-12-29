@@ -111,3 +111,42 @@
 - 交付可复制的参数化 pytest 测试文件 + 最小示例；宿主在文件中设一行 CONTRACTS_ROOT 即可运行。
 - 不引入 pytest plugin、环境变量隐式状态或运行期包依赖。
 - 「旧字符串 API 零引用」AST 扫描范围：宿主全部 Python 源码（测试目录可排除）。
+## 17. 包元数据（1A）
+
+- 现在写 `pyproject.toml` 但不发版：名称 `mmcb-core`、导入名 `mmcb_core`、
+  `requires-python = ">=3.14"`、`dependencies = []`、MIT、hatchling 构建，
+  版本唯一源 `src/mmcb_core/__init__.py` 的 `__version__`（`dynamic = ["version"]`），
+  不依赖 git tag 定版本（不用 hatch-vcs），clone 后无 tag 也能本地构建。
+- 零运行期依赖由 `dependencies = []` 与本地检查守门。
+
+## 18. 组织内采用与宿主职责（2）
+
+- 交付 `examples/minimal/`（契约 + 组装根 + 测试三件套）与 `compliance/test_bus.py`
+  （参数化，宿主复制后改一行 `CONTRACTS_ROOT`），两者排除在 wheel 外；不做脚手架生成器。
+- 宿主职责写进 `STANDARD.md`：契约树、组装根、装配集来源、审计持久化 / 查询、日志接入、模块系统。
+
+## 19. 与 Aris Lyra 的同步评估（3）
+
+- **Core 可反哺 M²CB 的设计**（Aris 现有内核尚无，且均为实测代码事实）：
+  1. `BusError` + 稳定点分 `code`：Aris 内核多数路径 / 绑定冲突直接抛裸 `RuntimeError`，
+     调用方只能匹配文本；错误码明显更可维护。
+  2. `audit_sink` / `log_sink` 解耦：Aris `_kernel.py` 直接 `from .. import audit`，
+     与 `core/audit.py`、`infra/toml.py` 耦合；注入式 sink 能给 Aris 降耦。
+  3. `load_contracts()` 的 `onerror` 汇总抛出：Aris `service/__init__.py` 的
+     `pkgutil.walk_packages` 未传 `onerror`，默认静默忽略 `ImportError`，坏契约会让服务悄悄缺席。
+  4. 明确事件 handler 返回值忽略、分发期间不得 `reset()` 的边界（Aris 契约未写）。
+  5. `configure(contracts_root)` 替代硬编码 `_PACKAGE_PREFIX`，使内核脱离具体应用包名。
+- **Core 从 Aris 继承的好设计**（非反哺）：`emit()` 锁内复制订阅者列表、锁外同步分发
+  （Aris `_kernel.py` 已如此实现）、`RLock` 护短临界区、订阅去重、审计只存元数据、
+  `ServiceMissing` 四类状态、`override` 恢复含未绑定态。
+- **利大于弊的评估**：利是把已在 Aris 实战验证的语义沉淀为组织可复用底座、把内核与审计 / 前缀解耦、
+  提供一致性守门套件，且不影响 Aris 主线；弊是多一套代码与文档、目前只有 Aris 一个真实消费者、
+  长期可能漂移、接口面有变复杂风险。结论：**利略大于弊，但成立前提是轻量、慢推、以 Aris 实战为基线**——
+  第一版内核保持约 300 行、纯标准库、不引入新概念；等第二个组织项目真正采用后再扩接口，
+  若长期没有第二个消费者就停在 `0.1` 基线，不继续加复杂度。
+- 同步纪律：不自动同步、不共享运行期包；按需单向移植并在 `design/` 记一笔；Aris Lyra 本体本轮不改。
+
+## 20. 贡献者文档（5）
+
+- `AGENTS.md` 是给 AI 的规则，与面向人的贡献者文档不算重复；现阶段不加 `CONTRIBUTING.md`，
+  等有外部 / 第二位贡献者时再补。

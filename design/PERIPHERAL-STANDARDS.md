@@ -23,11 +23,19 @@
 - Lyra 是首个实战参考实现：内核快照来源、哪些改动属于 Core、哪些留在 Lyra、回灌节奏与记录方式。
 - 倾向：不自动同步、不共享运行期包依赖；单向按需移植并在 `design/` 记一笔，互不阻塞主线。
 
-## 4. 仓库运维
+## 4. 仓库运维与本地优先（调研结论，待拍板）
 
-- 分支模型（当前 `main` 单分支是否够用）、CI 触发条件与检查命令（ruff / mypy / pytest）。
-- 仓库保护、PR 与 tag / 发版节奏；主线仍是 Aris Lyra，本仓不急于发版。
-- 倾向：`main` 单分支 + 轻量 CI 即可，不在本仓引入 develop / release 双分支流程。
+- 调研参照：优秀 Python 项目普遍把本地检查做成单一入口（`just` / `make` / `nox`），CI 只调用同一入口；
+  [structlog](https://github.com/hynek/structlog/blob/main/pyproject.toml) 用 hatchling + hatch-vcs 定版本；
+  Aris 自身用 `scripts/check.sh` 作本地权威入口 + GitHub Actions 跑同样检查。
+- **本地优先方案（推荐，取代上一轮「不建 check.sh」的倾向）**：
+  1. `scripts/check.sh` 是本地权威入口：ruff check / format --check / mypy src/mmcb_core / pytest -q，
+     clone 后不依赖 GitHub、不依赖 forge、不依赖网络即可全检。
+  2. `.github/workflows/check.yml` 仅作可选镜像，只调用 `bash scripts/check.sh`；
+     不用 GitHub Packages / Pages / 自动合并，删掉整个 `.github/` 不影响本地开发与打包。
+  3. 版本唯一源 `__version__` + `dynamic`，不用 hatch-vcs 绑 git tag；本地 `uv build` 随时可用。
+  4. 分发不绑 GitHub：本地 wheel/sdist 或 Git URL 引用，不设 PyPI 自动发布。
+  5. `main` 单分支，不引入 develop / release 双分支；主线仍是 Aris Lyra，本仓不急于发版。
 
 ## 5. 文档与变更流程
 
