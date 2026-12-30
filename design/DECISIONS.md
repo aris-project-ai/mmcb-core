@@ -129,15 +129,13 @@
 
 ## 19. 与 Aris Lyra 的同步评估（3）
 
-- **Core 可反哺 M²CB 的设计**（Aris 现有内核尚无，且均为实测代码事实）：
-  1. `BusError` + 稳定点分 `code`：Aris 内核多数路径 / 绑定冲突直接抛裸 `RuntimeError`，
-     调用方只能匹配文本；错误码明显更可维护。
-  2. `audit_sink` / `log_sink` 解耦：Aris `_kernel.py` 直接 `from .. import audit`，
-     与 `core/audit.py`、`infra/toml.py` 耦合；注入式 sink 能给 Aris 降耦。
-  3. `load_contracts()` 的 `onerror` 汇总抛出：Aris `service/__init__.py` 的
-     `pkgutil.walk_packages` 未传 `onerror`，默认静默忽略 `ImportError`，坏契约会让服务悄悄缺席。
-  4. 明确事件 handler 返回值忽略、分发期间不得 `reset()` 的边界（Aris 契约未写）。
-  5. `configure(contracts_root)` 替代硬编码 `_PACKAGE_PREFIX`，使内核脱离具体应用包名。
+- **Core 可反哺 M²CB 的设计与现状**（对照 Aris 当前实现的细节见 §27）：
+  1. `BusError` + 稳定点分 `code`：Aris 的 T9.5 已引入；但 `BindingConflict` / `OverrideError`
+     的错误码尚未与 Core 标准对齐。
+  2. `audit_sink` / `log_sink` 解耦：Aris 仍直接依赖 `core.audit` 与 loguru，T9.5 已评估暂不做。
+  3. `load_contracts()` 的 `onerror` 汇总抛出：Aris 已采用；跳过规则仍只查末段名。
+  4. 明确事件 handler 返回值忽略、分发期间不得 `reset()` 的边界：已补入 Aris 的 `MMCB.md` §6。
+  5. `configure(contracts_root)` 替代硬编码 `_PACKAGE_PREFIX`：Aris 仍硬编码，T9.5 已评估暂不做。
 - **Core 从 Aris 继承的好设计**（非反哺）：`emit()` 锁内复制订阅者列表、锁外同步分发
   （Aris `_kernel.py` 已如此实现）、`RLock` 护短临界区、订阅去重、审计只存元数据、
   `ServiceMissing` 状态分类（Core 无模块清单，精简为三态，见 §25）、`override` 恢复含未绑定态。
@@ -208,3 +206,29 @@
   `kind` 用 `AuditKind`，`subscribers` 仅事件有值，`ts` 用单调时钟；`MemoryAuditSink(max_entries=1000)`
   线程安全环形缓冲，`recent(limit=None)` 新→旧，`summary()` 返回 `{calls, events, total}` 聚合。
 - 形态细节以 `STANDARD.md` §13 为准。
+
+## 27. 与 Aris Lyra 当前实现的一致性对照
+
+- 对照范围：只读比对 Aris 的 `core/bus/_kernel.py`、`service/` 契约树、`tests/test_bus_*.py`、
+  `docs/forAiDoc/MMCB.md`，并以 `compliance/test_bus.py` 同等逻辑对 Aris 契约树实跑只读核对。
+- 实跑结果：契约树 167 个服务，路径升序 / 小写 / 唯一 / owner 一致全部通过；契约模块运行期
+  import 边界 0 违规；`src/` 下旧字符串总线 API 调用 0 处。
+- 主体语义一致：路径自动派生与唯一、绑定幂等与冲突、绑定方法去重、`override` 恢复与嵌套、
+  `reset()` 清空绑定 / 订阅 / 装配集、事件按订阅顺序同步分发 / 去重 / 异常隔离 / 分发快照、
+  审计成功失败、`services()` 按路径升序与 `owner` / `bound` 诊断。
+- 有意保留的接口差异：缺失状态 Core 按 §25 精简为三态（Aris 保留模块清单与「归属模块未知」扩展
+  及 core / system 特判）；审计与日志 Core 走可注入 sink（Aris 直接依赖 `core.audit` 与 loguru）；
+  `AuditEntry` 用 `subscribers` 整型计数（Aris 为 `AuditRecord.detail="subscribers=N"` 且多 `wall_ts`）；
+  `configure` / `load_contracts` 为 Core 新增入口。
+- 需要 Aris 侧后续对齐的偏差（本轮不改 Aris 本体）：
+  1. 错误码：Aris 为 `bus.service.binding_conflict` / `bus.service.override_error`，Core 标准 §11 为
+     `bus.bind.conflict` / `bus.override.invalid`；Aris T9.5 晚于 Core 标准定稿，应以标准为准。
+  2. 缺失状态文案：Aris「模块已装配但契约未绑定」「尚未装配（未调用 serve.assemble()）」与
+     Core「已装配但未绑定」「尚未装配」不一致；共享一致性测试断言精确文案会对不上。
+  3. 加载器跳过规则：Aris 只跳过末段名 `_` / `types`，嵌套在私有 / 类型子包内的模块仍会导入；
+     Core 按相对路径任意段跳过。
+- 轻量偏差保持现状：Core 服务调用审计捕获 `BaseException`（Aris 仅 `Exception`）；
+  Core `override.__exit__` 未进入即抛 `OverrideError`（Aris 静默）；Aris 的 `ServiceMissing`
+  多 `assembled` 属性；Aris 审计聚合只对 calls 计算 `avg_ms`，Core 对 calls / events 都计算。
+- 结论：Core 语义未偏离 Aris 主体实现；偏差集中在错误码、状态文案与加载器细节，列入 Aris 侧
+  后续单向同步清单，Core 本轮无需改语义。
