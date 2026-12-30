@@ -11,6 +11,7 @@ MMCB Core 是 Aris Project AI 组织面向 Python 软件的**进程内、类型�
 
 - **名称与归属**：MMCB Core，组织仓库 `aris-project-ai/mmcb-core`，许可证 MIT。
 - **最低 Python**：3.14。版本跟进策略：发一个跟一个，或出现重大语法 / 功能更新时再跟。
+- **分发**：本地构建 wheel / sdist 或 Git URL 引用；不设 PyPI 自动发布。
 - **与 Aris Lyra 的关系**：各自维护一套运行期实现，共享语义规范与一致性测试；
   不共享运行期包依赖。Core 是通用底座，不承载 Lyra 的模块开关、装配编排与项目配置。
 - **语义基线**：服务 / 事件契约、绑定、缺失、事件分发与审计语义继承 M²CB 契约，下文为通用化表述。
@@ -21,7 +22,7 @@ MMCB Core 是 Aris Project AI 组织面向 Python 软件的**进程内、类型�
 - **只承载通讯**：总线是服务契约、绑定、调用与事件分发的唯一入口，同时保留轻量调用审计。
 - **不走总线**：对象构造 / 依赖注入、同模块内部调用、纯类型引用、应用组装根。
 - **明确不做**：依赖注入容器、插件系统、服务发现、版本协商、异步事件总线、消息队列、
-  重试 / 死信、跨进程通讯、内部 HTTP 化、分布式追踪、持久化审计。
+  重试 / 死信、跨进程通讯、内部 HTTP 化、分布式追踪、持久化审计（宿主可自行持久化）。
 
 ## 3. 契约命名空间与路径规则
 
@@ -56,7 +57,7 @@ MMCB Core 是 Aris Project AI 组织面向 Python 软件的**进程内、类型�
 - `reset()` 与 `services()` 是生命周期 / 诊断入口，不用于业务调用；`services()` 返回已声明的契约路径、
   提供方与绑定状态。测试通过 `reset()` 与 `override()` 隔离，不直接修改总线内部字典或订阅表。
 - 装配集 `set_assembled` 可选：应用注入模块集合后启用 `ServiceMissing` 的状态分类；
-  未注入时只报告「未绑定」，不强制四分状态诊断。
+  未注入时只报告「未绑定」，不强制状态分类诊断。
 
 ## 6. 缺失、调用与报错
 
@@ -89,13 +90,16 @@ MMCB Core 是 Aris Project AI 组织面向 Python 软件的**进程内、类型�
 - 守门测试至少覆盖：路径唯一与自动派生、未绑定缺失分类、重复绑定 / 幂等、`override` 恢复、`reset` 隔离、
   事件去重与异常隔离、审计成功失败、模块关闭 / 装配缺项、契约模块不运行期 import 业务模块、
   旧字符串总线 API 在源码中零引用。
+- 本地权威检查入口为 `scripts/check.sh`；CI 仅作为可选镜像调用同一入口。
+- 随仓交付 `examples/minimal/`（契约 + 组装根 + 测试三件套）与 `compliance/test_bus.py`
+  （宿主复制后改一行 `CONTRACTS_ROOT`）；两者不随发行包分发，不做脚手架生成器。
 - 不留兼容层或新旧 API 双轨；旧字符串 API（`provide(name, fn)` / `call(name)` / `has_service(name)` /
   `emit(name)` / `subscribe(name)`）不得存在。
 
 ## 10. Core 接口形态
 
 - **单一全局内核**：`@service` / `@event` / `bind` / `bound` / `override` / `emit` / `subscribe` /
-  `reset` / `set_assembled` / `assembled` / `services` 为模块级入口；不提供多实例 `Bus`。
+  `configure` / `reset` / `set_assembled` / `assembled` / `services` 为模块级入口；不提供多实例 `Bus`。
 - **可选配置**：`configure(contracts_root, audit_sink=None, log_sink=None)` 设定契约根包、审计 sink 与日志 hook；
   不传审计 sink 时使用内置内存环形缓冲，不强制注入任何组件。
 - **运行期依赖**：仅 Python 标准库。包名 `mmcb_core`。
