@@ -79,6 +79,7 @@
 
 - 仓库根只留标准正文，`design/` 放内部设计与讨论；结论回写标准。
 - 标准不写服务表 / 配置表 / 文件名清单 / 行号；同一事实只在一处写完整。
+
 ## 12. 契约根包布局与加载器错误处理
 
 - 调研依据：Python pkgutil.walk_packages 官方文档指出该函数必须导入所有包以读取 __path__，
@@ -111,6 +112,7 @@
 - 交付可复制的参数化 pytest 测试文件 + 最小示例；宿主在文件中设一行 CONTRACTS_ROOT 即可运行。
 - 不引入 pytest plugin、环境变量隐式状态或运行期包依赖。
 - 「旧字符串 API 零引用」AST 扫描范围：宿主全部 Python 源码（测试目录可排除）。
+
 ## 17. 包元数据（1A）
 
 - 现在写 `pyproject.toml` 但不发版：名称 `mmcb-core`、导入名 `mmcb_core`、
@@ -138,7 +140,7 @@
   5. `configure(contracts_root)` 替代硬编码 `_PACKAGE_PREFIX`，使内核脱离具体应用包名。
 - **Core 从 Aris 继承的好设计**（非反哺）：`emit()` 锁内复制订阅者列表、锁外同步分发
   （Aris `_kernel.py` 已如此实现）、`RLock` 护短临界区、订阅去重、审计只存元数据、
-  `ServiceMissing` 四类状态、`override` 恢复含未绑定态。
+  `ServiceMissing` 状态分类（Core 无模块清单，精简为三态，见 §25）、`override` 恢复含未绑定态。
 - **利大于弊的评估**：利是把已在 Aris 实战验证的语义沉淀为组织可复用底座、把内核与审计 / 前缀解耦、
   提供一致性守门套件，且不影响 Aris 主线；弊是多一套代码与文档、目前只有 Aris 一个真实消费者、
   长期可能漂移、接口面有变复杂风险。结论：**利略大于弊，但成立前提是轻量、慢推、以 Aris 实战为基线**——
@@ -150,6 +152,29 @@
 
 - `AGENTS.md` 是给 AI 的规则，与面向人的贡献者文档不算重复；现阶段不加 `CONTRIBUTING.md`，
   等有外部 / 第二位贡献者时再补。
+
+## 21. 运维定案（本地优先）
+
+- `scripts/check.sh` 为本地权威入口，写成 POSIX sh，不绑定特定 shell 或任何代码托管平台；
+  pyproject 配 dev 依赖组与版本 `cache-keys`，`uv.lock` 入库。
+- `.github/workflows/check.yml` 仅作为可选镜像调用 `sh scripts/check.sh`；删除整个 `.github/`
+  不影响本地开发、检查与打包；不依赖 GitHub Packages / Pages / 自动合并。
+- 版本不绑 git tag（不用 hatch-vcs），分发走本地 wheel/sdist 或 Git URL，不设 PyPI 自动发布。
+- `main` 单分支，不引入 develop / release 双分支。
+
+## 22. 同类调研后的松紧调整
+
+- 调研样本：[blinker](https://github.com/pallets-eco/blinker)（字符串信号、随时 connect、同步发送）、
+  [bubus](https://github.com/browser-use/bubus)（Pydantic 事件模型、随时 on、异步队列）、
+  [AstrBot EventBus](https://opendeep.wiki/AstrBotDevs/AstrBot/3-architecture/3.2-event-bus)（全局队列 + dispatch 循环）、
+  [structlog](https://github.com/hynek/structlog/blob/main/pyproject.toml)（全局 configure + 对内 strict、对外渐进）。
+- 规律：同类普遍「松注册、弱诊断」；成熟库「对外严格、对内渐进」；守门与审计是应用规模产物。
+- **放宽（Lyra 规模带来的紧）**：绑定入口由应用定义、推荐组装根但不限唯一入口；
+  `set_assembled` 可选、未注入时状态按尚未装配处理、不做更细分类；宿主业务代码不强制全仓零错误 / 全局禁 `Any`；
+  一致性测试套件可选运行、不强加宿主 CI；不限制宿主事件数量。
+- **不放宽（MMCB 的立身之本）**：`@service` / `@event` 声明即契约、路径自动派生与唯一；
+  `Service[**P, R]` 的 `ParamSpec` 签名校验与契约声明 / 内核禁裸 `Any`；未绑定显式 `ServiceMissing`；
+  同步分发、订阅去重、异常逐个隔离、`reset()` 清空；审计只存元数据、sink 失败不影响业务。
 
 ## 23. 文档与变更流程
 
@@ -183,24 +208,3 @@
   `kind` 用 `AuditKind`，`subscribers` 仅事件有值，`ts` 用单调时钟；`MemoryAuditSink(max_entries=1000)`
   线程安全环形缓冲，`recent(limit=None)` 新→旧，`summary()` 返回 `{calls, events, total}` 聚合。
 - 形态细节以 `STANDARD.md` §13 为准。
-## 21. 运维定案（本地优先）
-
-- `scripts/check.sh` 为本地权威入口，写成 POSIX sh，不绑定特定 shell 或任何代码托管平台；
-  pyproject 配 dev 依赖组与版本 `cache-keys`，`uv.lock` 入库。
-- `.github/workflows/check.yml` 仅作为可选镜像调用 `sh scripts/check.sh`；删除整个 `.github/`
-  不影响本地开发、检查与打包；不依赖 GitHub Packages / Pages / 自动合并。
-- 版本不绑 git tag（不用 hatch-vcs），分发走本地 wheel/sdist 或 Git URL，不设 PyPI 自动发布。
-- `main` 单分支，不引入 develop / release 双分支。
-## 22. 同类调研后的松紧调整
-
-- 调研样本：[blinker](https://github.com/pallets-eco/blinker)（字符串信号、随时 connect、同步发送）、
-  [bubus](https://github.com/browser-use/bubus)（Pydantic 事件模型、随时 on、异步队列）、
-  [AstrBot EventBus](https://opendeep.wiki/AstrBotDevs/AstrBot/3-architecture/3.2-event-bus)（全局队列 + dispatch 循环）、
-  [structlog](https://github.com/hynek/structlog/blob/main/pyproject.toml)（全局 configure + 对内 strict、对外渐进）。
-- 规律：同类普遍「松注册、弱诊断」；成熟库「对外严格、对内渐进」；守门与审计是应用规模产物。
-- **放宽（Lyra 规模带来的紧）**：绑定入口由应用定义、推荐组装根但不限唯一入口；
-  `set_assembled` 可选、未注入时 `ServiceMissing` 只报未绑定；宿主业务代码不强制全仓零错误 / 全局禁 `Any`；
-  一致性测试套件可选运行、不强加宿主 CI；不限制宿主事件数量。
-- **不放宽（MMCB 的立身之本）**：`@service` / `@event` 声明即契约、路径自动派生与唯一；
-  `Service[**P, R]` 的 `ParamSpec` 签名校验与契约声明 / 内核禁裸 `Any`；未绑定显式 `ServiceMissing`；
-  同步分发、订阅去重、异常逐个隔离、`reset()` 清空；审计只存元数据、sink 失败不影响业务。
