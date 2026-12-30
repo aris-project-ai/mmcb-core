@@ -208,3 +208,62 @@ def test_configure_switches_audit_sink() -> None:
     echo("a")
     assert len(first.recent()) == 1
     assert len(second.recent()) == 1
+
+
+def test_configure_without_audit_sink_reverts_to_default_sink() -> None:
+    custom = MemoryAuditSink()
+    echo.bind(_echo_upper)
+    mmcb_core.configure("tests.contracts", audit_sink=custom)
+    echo("a")
+    assert len(custom.recent()) == 1
+    mmcb_core.configure("tests.contracts")
+    echo("b")
+    assert len(custom.recent()) == 1
+
+
+def test_configure_switch_root_keeps_existing_paths_and_bindings() -> None:
+    echo.bind(_echo_upper)
+    try:
+        mmcb_core.configure("alt.probe.root")
+        assert echo.path == "sample.echo"
+        assert echo("a") == "A"
+        assert "sample.echo" in {info.path for info in services()}
+    finally:
+        mmcb_core.configure("tests.contracts")
+
+
+def test_override_restores_binding_when_body_raises() -> None:
+    echo.bind(_echo_upper)
+    with pytest.raises(RuntimeError, match="body"):
+        with echo.override(_echo_lower):
+            raise RuntimeError("body")
+    assert echo("a") == "A"
+
+
+class _Stop(BaseException):
+    """用于验证非 Exception 的 BaseException 也会透传并记审计失败。"""
+
+
+def test_base_exception_propagates_and_is_audited_as_failure() -> None:
+    sink = MemoryAuditSink()
+    mmcb_core.configure("tests.contracts", audit_sink=sink)
+    error = _Stop("stop")
+
+    def boom(value: str) -> str:
+        raise error
+
+    echo.bind(boom)
+    with pytest.raises(_Stop) as exc:
+        echo("x")
+    assert exc.value is error
+    entry = sink.recent()[0]
+    assert entry.kind == AuditKind.CALL
+    assert entry.ok is False
+
+
+def test_unbound_call_is_not_audited() -> None:
+    sink = MemoryAuditSink()
+    mmcb_core.configure("tests.contracts", audit_sink=sink)
+    with pytest.raises(ServiceMissing):
+        echo("x")
+    assert sink.recent() == []

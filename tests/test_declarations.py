@@ -28,6 +28,12 @@ def test_declaration_derives_path_from_relative_module_and_function_name() -> No
     assert contract.__module__ == "tests.contracts.zzderived_module"
 
 
+def test_declaration_derives_nested_module_path() -> None:
+    contract = service(_fn("run", "tests.contracts.deep.nested"))
+    assert contract.path == "deep.nested.run"
+    assert contract.owner == "deep"
+
+
 def test_uppercase_module_or_function_segment_rejected() -> None:
     with pytest.raises(ContractPathError) as exc:
         service(_fn("run", "tests.contracts.BadModule"))

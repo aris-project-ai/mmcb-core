@@ -119,6 +119,8 @@ def test_load_contracts_imports_real_contract_package(
         package = importlib.import_module("loader_probe_pkg")
         load_contracts(package)
         assert "items.run" in {info.path for info in services()}
+        load_contracts(package)
+        assert "items.run" in {info.path for info in services()}
     finally:
         configure("tests.contracts")
         for name in list(sys.modules):

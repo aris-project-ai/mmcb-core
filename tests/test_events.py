@@ -104,6 +104,25 @@ def test_default_log_sink_warns() -> None:
         ping.emit("x")
 
 
+def test_configure_without_log_sink_restores_default_warning() -> None:
+    logged: list[tuple[str, BaseException]] = []
+    mmcb_core.configure(
+        "tests.contracts",
+        log_sink=lambda message, error: logged.append((message, error)),
+    )
+
+    def bad(value: str) -> None:
+        raise RuntimeError("boom")
+
+    ping.subscribe(bad)
+    ping.emit("x")
+    assert len(logged) == 1
+    mmcb_core.configure("tests.contracts")
+    with pytest.warns(UserWarning, match="处理异常"):
+        ping.emit("x")
+    assert len(logged) == 1
+
+
 def test_event_audit_records_subscriber_count_and_ok() -> None:
     sink = MemoryAuditSink()
     mmcb_core.configure("tests.contracts", audit_sink=sink)

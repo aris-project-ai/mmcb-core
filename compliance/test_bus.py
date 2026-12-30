@@ -1,7 +1,7 @@
 """一致性测试套件：宿主复制后改一行 CONTRACTS_ROOT 即可运行。
 
 覆盖：契约路径自动派生与唯一、服务诊断清单、契约模块运行期 import 边界、
-旧字符串总线 API 零引用。语义细节见 STANDARD.md。
+契约签名禁裸 Any / 无参数容器、旧字符串总线 API 零引用。语义细节见 STANDARD.md。
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from mmcb_core import configure, load_contracts, services
 CONTRACTS_ROOT = "app.contracts"
 
 _LEGACY_CALLS = frozenset({"provide", "call", "has_service", "emit", "subscribe"})
+_BARE_CONTAINERS = frozenset({"list", "dict", "set", "tuple", "frozenset"})
 _SKIP_DIRS = frozenset({"tests", "test", "__pycache__", ".venv", ".git", "build", "dist"})
 
 
@@ -72,6 +73,66 @@ def test_contract_modules_only_import_stdlib_kernel_or_contract_tree_at_runtime(
     assert not violations, "契约模块运行期只允许依赖标准库、mmcb_core 与契约树自身：\n" + "\n".join(
         violations
     )
+
+
+def test_contract_signatures_have_no_bare_any_or_bare_containers() -> None:
+    package = _contract_package()
+    package_dir = _package_dir(package)
+    violations: list[str] = []
+    for path in sorted(package_dir.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                bad = [
+                    name
+                    for annotation in _signature_annotations(node)
+                    for name in _annotation_violations(annotation)
+                ]
+                if bad:
+                    violations.append(f"{path}:{node.lineno}:{node.name}:{bad}")
+    assert not violations, "契约签名不得出现裸 Any 或无参数容器名：\n" + "\n".join(violations)
+
+
+def _signature_annotations(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> list[ast.expr]:
+    args = fn.args
+    annotations: list[ast.expr] = [
+        arg.annotation
+        for arg in [*args.posonlyargs, *args.args, *args.kwonlyargs]
+        if arg.annotation is not None
+    ]
+    if args.vararg is not None and args.vararg.annotation is not None:
+        annotations.append(args.vararg.annotation)
+    if args.kwarg is not None and args.kwarg.annotation is not None:
+        annotations.append(args.kwarg.annotation)
+    if fn.returns is not None:
+        annotations.append(fn.returns)
+    return annotations
+
+
+def _annotation_violations(annotation: ast.expr) -> list[str]:
+    """返回注解中裸 Any 与无参数容器名的出现列表。"""
+    bad: list[str] = []
+
+    def visit(node: ast.expr | None) -> None:
+        if node is None:
+            return
+        if isinstance(node, ast.Name):
+            if node.id == "Any" or node.id in _BARE_CONTAINERS:
+                bad.append(node.id)
+            return
+        if isinstance(node, ast.Attribute):
+            if node.attr == "Any":
+                bad.append("Any")
+            return
+        if isinstance(node, ast.Subscript):
+            visit(node.slice)
+            return
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.expr):
+                visit(child)
+
+    visit(annotation)
+    return bad
 
 
 def _is_type_checking_test(node: ast.expr) -> bool:
@@ -133,8 +194,28 @@ def test_legacy_string_bus_api_has_no_references_in_source() -> None:
         if any(part in _SKIP_DIRS for part in relative.parts[:-1]):
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        aliases = {"mmcb_core"}
         for node in ast.walk(tree):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-                if node.func.id in _LEGACY_CALLS:
-                    violations.append(f"{path}:{node.lineno}: {node.func.id}()")
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == "mmcb_core" and alias.asname:
+                        aliases.add(alias.asname)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                func = node.func
+                if isinstance(func, ast.Name) and func.id in _LEGACY_CALLS:
+                    violations.append(f"{path}:{node.lineno}: {func.id}()")
+            elif isinstance(node, ast.ImportFrom) and node.module == "mmcb_core":
+                for alias in node.names:
+                    if alias.name in _LEGACY_CALLS:
+                        violations.append(
+                            f"{path}:{node.lineno}: from mmcb_core import {alias.name}"
+                        )
+            elif (
+                isinstance(node, ast.Attribute)
+                and node.attr in _LEGACY_CALLS
+                and isinstance(node.value, ast.Name)
+                and node.value.id in aliases
+            ):
+                violations.append(f"{path}:{node.lineno}: {node.value.id}.{node.attr}")
     assert not violations, "源码中不得出现旧字符串总线 API：\n" + "\n".join(violations)
