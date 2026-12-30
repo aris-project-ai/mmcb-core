@@ -57,14 +57,16 @@ MMCB Core 是 Aris Project AI 组织面向 Python 软件的**进程内、类型�
 - `reset()` 与 `services()` 是生命周期 / 诊断入口，不用于业务调用；`services()` 返回已声明的契约路径、
   提供方与绑定状态。测试通过 `reset()` 与 `override()` 隔离，不直接修改总线内部字典或订阅表。
 - 装配集 `set_assembled` 可选：应用注入模块集合后启用 `ServiceMissing` 的状态分类；
-  未注入时只报告「未绑定」，不强制状态分类诊断。
+  未注入时状态按「尚未装配」处理，不强制更细的状态诊断。
 
 ## 6. 缺失、调用与报错
 
 - 对未绑定契约的直接调用一律抛 `ServiceMissing`，不返回 `None`、不回退到宽松模式。
-- `ServiceMissing` 必须说明：服务路径、提供模块、当前状态（尚未装配 / 模块已关闭 / 已装配但未绑定）
-  与修复提示；不做拼写纠错或模糊匹配。
-- 取消三态缺失推断与预探测；可选能力在调用点显式写 `if service.<路径>.bound:`，必需依赖直接调用。
+- `ServiceMissing` 必须说明：服务路径、提供模块、当前状态与修复提示。状态按装配集判定：
+  未注入装配集（`assembled()` 为 `None`）→「尚未装配」；已注入且提供模块（路径首段）在集合内 →
+  「已装配但未绑定」；已注入且提供模块不在集合内 →「模块已关闭」。Core 不含模块清单，不做
+  「归属模块未知」分类；不做拼写纠错或模糊匹配。
+- 不提供预探测或未绑定回落；可选能力在调用点显式写 `if service.<路径>.bound:`，必需依赖直接调用。
 - 绑定实现内部抛出的异常原样透传；调用审计记为失败，不吞异常、不改变业务异常类型。
 
 ## 7. 事件
@@ -104,9 +106,10 @@ MMCB Core 是 Aris Project AI 组织面向 Python 软件的**进程内、类型�
   不传审计 sink 时使用内置内存环形缓冲，不强制注入任何组件。
 - **运行期依赖**：仅 Python 标准库。包名 `mmcb_core`。
 - **审计接口**：`AuditEntry`（`kind` / `path` / `duration` / `ok` / `subscribers` / `ts`，不含参数正文）
-  与 `AuditSink.record(entry)`；默认 `MemoryAuditSink` 随包提供。
+  与 `AuditSink.record(entry)`；`kind` 为 `AuditKind`（`call` / `event`），`subscribers` 仅事件有值；
+  默认 `MemoryAuditSink` 随包提供。
 - **契约树加载器**：可选 `load_contracts(package)`，由应用显式调用，内核不自动扫描；
-  契约根包须为带 `__path__` 的常规包，导入失败必须汇总抛出，不得静默忽略。
+  `package` 为带 `__path__` 的常规包对象，导入失败必须汇总抛出，不得静默忽略。
 - **版本**：从 `0.1.0` 起按 SemVer；Python 版本跟进策略见 §1。
 
 ## 11. 异常、并发与工程基线
@@ -125,7 +128,8 @@ MMCB Core 是 Aris Project AI 组织面向 Python 软件的**进程内、类型�
 
 ## 12. 工程接口细则
 
-- 配置入口：`configure(contracts_root, audit_sink=None, log_sink=None)`；
+- 配置入口：`configure(contracts_root, audit_sink=None, log_sink=None)`；`contracts_root` 为 dotted 包名字符串
+  （如 `app.contracts`），须在契约模块被 import 前调用；重复调用更新根包与 sink / hook，已声明契约的路径不变；
   `log_sink` 为 `Callable[[str, BaseException], None]`，默认 `warnings.warn`。
   `audit_sink` / `log_sink` 抛出的异常一律被内核捕获忽略，绝不影响业务调用。
 - `override` 仅测试使用，不加运行期开关，靠约定与守门测试约束；进入与退出都必须恢复原绑定。
@@ -146,7 +150,7 @@ service.<path>.override(impl)                 # 仅测试：上下文管理器�
 service.<path>.emit(*args, **kwargs)          # 事件发布（同步）
 service.<path>.subscribe(handler)             # 事件订阅（去重）
 
-configure(contracts_root, audit_sink=None, log_sink=None)
+configure(contracts_root: str, audit_sink=None, log_sink=None)
 reset()                    # 清空绑定 / 订阅 / 装配集
 set_assembled(modules)     # 注入本次装配的模块集合
 assembled()                # 读取装配集
@@ -154,20 +158,24 @@ services()                 # 诊断清单：path / owner / bound
 load_contracts(package)    # 可选：扫描并导入契约模块
 ```
 
-- `AuditEntry`：`kind` / `path` / `duration` / `ok` / `subscribers` / `ts`；
-  `AuditSink.record(entry)`；默认 `MemoryAuditSink` 提供 `recent()` / `summary()`。
+- `services()` 每项为 `ServiceInfo(path, owner, bound)`，按 `path` 升序。
+- `AuditEntry` 为不可变 dataclass：`kind`（`AuditKind`：`call` / `event`）/ `path` / `duration` / `ok` /
+  `subscribers`（仅事件有值，调用为 `None`）/ `ts`（单调时钟）；`AuditSink.record(entry)`。
+- 默认 `MemoryAuditSink(max_entries=1000)`：线程安全环形缓冲，`recent(limit=None)` 新→旧返回；
+  `summary()` 返回 `{calls, events, total}`（按路径聚合 `count` / `total_ms` / `errors` / `avg_ms`）。
 - `log_sink`：`Callable[[str, BaseException], None]`；默认 `warnings.warn`。
 - `BusError` 及子类见 §11；事件 handler 返回 `None`，返回值忽略。
 
 ## 14. 最小接入次序
 
 1. 应用在自己的契约包下声明 `@service` / `@event`（只定义签名与类型，无副作用）。
-2. 应用启动时调 `configure(contracts_root=...)`，可选注入 `audit_sink` / `log_sink`。
-3. `reset()` 后 `set_assembled(...)`，由组装根显式对需要的契约调用 `.bind(impl)`；
+2. 在导入契约模块前调用 `configure(contracts_root="...")`，可选注入 `audit_sink` / `log_sink`。
+3. 用 `load_contracts(package)` 导入契约树，或由宿主显式 import。
+4. `reset()` 后 `set_assembled(...)`，由组装根显式对需要的契约调用 `.bind(impl)`；
    构造器、import、路由与命令不自行绑定。
-4. 跨模块调用直接 `service.<路径>(...)`；可选能力显式判 `.bound`；
-   装配集变化时重新 `reset()` 并重复第 3 步，不累积订阅。
-5. 测试用 `reset()` + `override()` 隔离，不直接改内部字典。
+5. 跨模块调用直接 `service.<路径>(...)`；可选能力显式判 `.bound`；
+   装配集变化时重新 `reset()` 并重复第 4 步，不累积订阅。
+6. 测试用 `reset()` + `override()` 隔离，不直接改内部字典。
 
 ## 15. 宿主职责
 

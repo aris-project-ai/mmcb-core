@@ -5,7 +5,7 @@
 ## 1. API 门面：单一全局内核 + 可选注入（不引入多实例 Bus）
 
 - 采用模块级全局门面（`@service` / `@event` / `bind` / `override` / `reset` / `set_assembled` / `services`），
-  经 `configure(contracts_root, audit_sink=None)` 设置契约根包与审计 sink。
+  经 `configure(contracts_root, audit_sink=None, log_sink=None)` 设置契约根包、审计 sink 与日志 hook。
 - 决策依据：MMCB 语义本身是「单进程、每契约单槽」，同进程多套总线没有使用场景；
   `@service` 在 import 期构造契约对象，多实例会带来「装饰器归属哪个 Bus」的根本复杂性；
   Aris 现有 493 行守门测试全程靠 `reset()` + `override()` 隔离，已证明够用。
@@ -150,6 +150,39 @@
 
 - `AGENTS.md` 是给 AI 的规则，与面向人的贡献者文档不算重复；现阶段不加 `CONTRIBUTING.md`，
   等有外部 / 第二位贡献者时再补。
+
+## 23. 文档与变更流程
+
+- 调研参照：[Keep a Changelog](https://keepachangelog.com/en/2.0.0/)（面向人、按版本分段、ISO 日期、
+  `[Unreleased]` 置顶、Added / Changed / Fixed / Removed / Security 分类）、
+  [pyOpenSci 打包指南](https://www.pyopensci.org/python-package-guide/documentation/repository-files/changelog-file.html)
+  （Python 包把 `CHANGELOG.md` 作为仓库文档资产并配合 SemVer）、
+  [Fowler ADR](https://www.martinfowler.com/bliki/ArchitectureDecisionRecord.html)
+  （短文档记录单个决策的背景、选择与影响，不事后改写，由新决策取代）。
+- 定案：根目录维护 `CHANGELOG.md` 记录面向使用者的变化，内部重构不进；`design/DECISIONS.md` 记录
+  标准 / 架构决策；历史由 tag 与 git log 承担，不再另设其他变更文档。
+- 标准变更先记 `design/DECISIONS.md` 再回写 `STANDARD.md`；面向使用者的变化同步写入 `CHANGELOG.md`。
+
+## 24. 契约根参数与声明时序
+
+- `configure(contracts_root: str)` 收 dotted 包名字符串（与 Aris 的包前缀同形态，纯词法配置、不导入任何包）；
+  `load_contracts(package)` 收带 `__path__` 的常规包对象（扫描文件树需要包对象）。
+- 契约路径在声明时派生，`configure` 必须在契约模块被 import 前调用；重复调用更新根包与 sink / hook，
+  已声明契约的路径不变。
+- 理由：参数类型各自贴合用途，避免 `configure` 产生 import 副作用；声明期校验路径最直接。
+
+## 25. 缺失状态与装配集
+
+- Core 不含模块清单，`ServiceMissing` 的状态只由 `set_assembled` 推断：未注入 →「尚未装配」；
+  已注入且提供模块（路径首段）在集合内 →「已装配但未绑定」；不在集合内 →「模块已关闭」。
+- 不做「归属模块未知」分类；未注入装配集时不强制更细诊断。
+
+## 26. 审计与诊断接口形态
+
+- 沿用 Aris 现有习惯：`ServiceInfo(path, owner, bound)` 按 path 升序；`AuditEntry` 不可变 dataclass，
+  `kind` 用 `AuditKind`，`subscribers` 仅事件有值，`ts` 用单调时钟；`MemoryAuditSink(max_entries=1000)`
+  线程安全环形缓冲，`recent(limit=None)` 新→旧，`summary()` 返回 `{calls, events, total}` 聚合。
+- 形态细节以 `STANDARD.md` §13 为准。
 ## 21. 运维定案（本地优先）
 
 - `scripts/check.sh` 为本地权威入口，写成 POSIX sh，不绑定特定 shell 或任何代码托管平台；

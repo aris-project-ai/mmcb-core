@@ -5,9 +5,12 @@
 ## 1. 权威与文档分层
 
 - 取用顺序：`AGENTS.md` > `STANDARD.md` > `design/`；代码事实优先于文档，不确定就停下来问开发者。
-- 仓库根只留标准（`README.md` / `STANDARD.md` / `LICENSE` / `.gitignore`）；内部设计、商讨与过程文档放 `design/`，
+- 仓库根只留标准（`README.md` / `STANDARD.md` / `CHANGELOG.md` / `LICENSE` / `.gitignore`）；内部设计、商讨与过程文档放 `design/`，
   结论回写 `STANDARD.md`。标准只写当前有效结论，不堆历史、不留增量叠层，同一事实只一处。
 - 标准不写服务表 / 配置表 / 文件名清单 / 行号；能从代码或命令得到的事实不写进文档。
+- 标准与运行时语义变更必配一条 `design/DECISIONS.md` 决策（写清背景、选择与影响）；面向使用者的变化写入根
+  `CHANGELOG.md`（Keep a Changelog 风格：`[Unreleased]` 置顶，按版本分段 + ISO 日期，
+  分 Added / Changed / Fixed / Removed / Security）；内部重构不进 CHANGELOG，历史靠 tag 与 git log。
 - 需求有歧义时先列出歧义点问开发者；未定的事留作待定，不替开发者做决定；讨论里没被开发者明确点头的方案不算定案。
 - 结论及时落地：每轮商议拍板后当场写进 `STANDARD.md` 或 `design/`，不要只留在对话里；
   收尾对一遍定了什么、写进哪一节、还有什么待定。
