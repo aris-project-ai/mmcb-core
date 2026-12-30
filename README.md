@@ -47,10 +47,12 @@ uv build
 # myapp/contracts/greeting.py
 from mmcb_core import event, service
 
+
 @service
 def greet(name: str) -> str:
     """向 name 打招呼。"""
     raise NotImplementedError
+
 
 @event
 def greeted(name: str) -> None:
@@ -65,6 +67,7 @@ def greeted(name: str) -> None:
 import importlib
 
 import mmcb_core
+
 
 def assemble() -> None:
     mmcb_core.configure("myapp.contracts")  # 必须在导入契约模块前配置契约根包
@@ -83,6 +86,7 @@ def assemble() -> None:
 # 使用
 from myapp.assembly import assemble
 
+
 def main() -> None:
     assemble()
     from myapp.contracts import greeting
@@ -90,6 +94,7 @@ def main() -> None:
     greeting.greeted.subscribe(lambda name: print(f"已问候 {name}"))
     print(greeting.greet("Aris"))
     greeting.greeted.emit("Aris")
+
 
 if __name__ == "__main__":
     main()
