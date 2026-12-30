@@ -21,8 +21,8 @@ def load_contracts(package: ModuleType) -> None:
         errors.append(f"扫描契约模块 {module_name} 失败：{exc!r}")
 
     for info in pkgutil.walk_packages(path, prefix=f"{name}.", onerror=_onerror):
-        leaf = info.name.rsplit(".", 1)[-1]
-        if leaf.startswith("_") or leaf == "types":
+        relative_parts = info.name[len(name) + 1 :].split(".")
+        if any(part.startswith("_") or part == "types" for part in relative_parts):
             continue
         try:
             importlib.import_module(info.name)

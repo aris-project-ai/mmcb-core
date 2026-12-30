@@ -23,7 +23,9 @@ def test_load_contracts_skips_private_and_types_modules(monkeypatch: pytest.Monk
     modules = [
         SimpleNamespace(name="fakec.pub"),
         SimpleNamespace(name="fakec._private"),
+        SimpleNamespace(name="fakec._private.mod"),
         SimpleNamespace(name="fakec.types"),
+        SimpleNamespace(name="fakec.types.sub"),
         SimpleNamespace(name="fakec.sub.mod"),
     ]
 
